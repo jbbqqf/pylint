@@ -284,6 +284,33 @@ def test_known_values4(HANDLER: DiadefsHandler, PROJECT: Project) -> None:
     ]
 
 
+def test_unqualified_class_name_multi_module(
+    HANDLER: DiadefsHandler, PROJECT: Project
+) -> None:
+    """Regression test for #22.
+
+    Passing ``-c Foo`` (unqualified) to pyreverse against a project with
+    multiple modules used to crash with
+    ``ValueError: not enough values to unpack (expected 2, got 1)``.
+    """
+    HANDLER.config.classes = ["Specialization"]
+    cdg = ClassDiadefGenerator(Linker(PROJECT), HANDLER)
+    cd = cdg.class_diagram(PROJECT, "Specialization")
+    assert cd.title == "Specialization"
+    classes = _process_classes(cd.objects)
+    assert (True, "data.clientmodule_test.Specialization") in classes
+
+
+def test_unqualified_class_name_not_found_message(
+    HANDLER: DiadefsHandler, PROJECT: Project
+) -> None:
+    """Unknown unqualified class should raise a clear ``ValueError``."""
+    HANDLER.config.classes = ["NopeMissing"]
+    cdg = ClassDiadefGenerator(Linker(PROJECT), HANDLER)
+    with pytest.raises(ValueError, match="could not find a class named"):
+        cdg.class_diagram(PROJECT, "NopeMissing")
+
+
 def test_regression_dataclasses_inference(
     HANDLER: DiadefsHandler, get_project: GetProjectCallable
 ) -> None:

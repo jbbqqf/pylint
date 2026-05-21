@@ -1,0 +1,3 @@
+``pyreverse -c <ClassName>`` no longer crashes with ``ValueError: not enough values to unpack`` when given an unqualified class name against a multi-module project: pyreverse now scans all parsed modules for a class with that name and raises a clear error if it is missing or ambiguous.
+
+Closes #22

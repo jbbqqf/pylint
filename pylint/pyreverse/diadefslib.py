@@ -241,6 +241,30 @@ class DefaultDiadefGenerator(LocalsVisitor, DiaDefGenerator):
             self.pkgdiagram.add_from_depend(node, node.modname)
 
 
+def _find_module_for_class(project: Project, klass: str) -> nodes.Module:
+    """Return the module in ``project`` defining a top-level class named ``klass``.
+
+    Used for unqualified ``-c <class>`` lookups against multi-module projects
+    (issue #22). Raises :class:`ValueError` with a clear message when the
+    class is not found or is ambiguous, instead of leaking the older
+    ``ValueError: not enough values to unpack`` from string parsing.
+    """
+    candidates = [module for module in project.modules if klass in module.locals]
+    if not candidates:
+        raise ValueError(
+            f"pyreverse could not find a class named {klass!r} in any of "
+            f"the analysed modules. Try a fully qualified name like "
+            f"'module.{klass}'."
+        )
+    if len(candidates) > 1:
+        names = ", ".join(sorted(m.name for m in candidates))
+        raise ValueError(
+            f"pyreverse found multiple classes named {klass!r} "
+            f"(in: {names}). Disambiguate with a fully qualified name."
+        )
+    return candidates[0]
+
+
 class ClassDiadefGenerator(DiaDefGenerator):
     """Generate a class diagram definition including all classes related to a
     given class.
@@ -250,8 +274,16 @@ class ClassDiadefGenerator(DiaDefGenerator):
         """Return a class diagram definition for the class and related classes."""
         self.classdiagram = ClassDiagram(klass, self.config.mode, self.linker)
         if len(project.modules) > 1:
-            module, klass = klass.rsplit(".", 1)
-            module = project.get_module(module)
+            if "." in klass:
+                module_name, klass = klass.rsplit(".", 1)
+                module = project.get_module(module_name)
+            else:
+                # User passed an unqualified class name (e.g. ``-c Foo``)
+                # against a multi-module project: scan modules until we find
+                # one that defines the class. Raise a clear error otherwise
+                # rather than ``ValueError: not enough values to unpack``
+                # (issue #22).
+                module = _find_module_for_class(project, klass)
         else:
             module = project.modules[0]
             klass = klass.split(".")[-1]
